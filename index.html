@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Async Weather Tracker</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 30px;
+            background-color: #f0f4f8;
+        }
+
+        h1 {
+            color: #2c3e50;
+        }
+
+        /* side by side layout */
+        .container {
+            display: flex;
+            gap: 30px;
+            margin-top: 20px;
+        }
+
+        .left-container {
+            width: 250px;
+        }
+
+        .right-container {
+            flex: 1;
+        }
+
+        /* boxes */
+        #search-main-container,
+        #history-main-container,
+        #weather-result {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 16px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 16px;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background-color: #2980b9;
+        }
+
+        /* history city buttons look different */
+        .history-btn {
+            background-color: #eaf3fb;
+            color: #2980b9;
+            border: 1px solid #aed6f1;
+            margin: 4px 4px 0 0;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+
+        .history-btn:hover {
+            background-color: #3498db;
+            color: white;
+        }
+
+        #clear-btn {
+            background: none;
+            color: #e74c3c;
+            border: 1px solid #e74c3c;
+            margin-top: 10px;
+            font-size: 12px;
+        }
+
+        /* error message styling */
+        #error-msg {
+            color: #c0392b;
+            background: #fdecea;
+            border: 1px solid #e74c3c;
+            padding: 10px;
+            border-radius: 5px;
+            display: none;
+            /* hidden by default */
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Async Weather Tracker</h1>
+
+    <div class="container">
+
+        <!-- LEFT SIDE -->
+        <div class="left-container">
+
+            <div id="search-main-container">
+                <!-- no action="" here, we handle submit with JavaScript -->
+                <form id="weather-form">
+                    <label for="city">Search city :</label>
+                    <input type="text" id="city" placeholder="e.g. Delhi">
+                    <button type="submit">Search</button>
+                </form>
+            </div>
+
+            <div id="history-main-container">
+                <h4>Search History :</h4>
+                <div id="searched-history">
+                    <!-- buttons appear here when you search -->
+                </div>
+                <button id="clear-btn">Clear history</button>
+            </div>
+
+        </div>
+
+        <!-- RIGHT SIDE -->
+        <div class="right-container">
+            <div id="weather-result">
+                <h4>Weather Info</h4>
+                <p id="error-msg"></p>
+                <div id="weather-data">
+                    <p style="color: gray;">Search a city to see weather.</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <script>
+
+        // ── your API key ──
+        let API_KEY = "1a761d3bb408836cd1af3641ce1604c9"
+
+        // ── grab elements from the page ──
+        let form = document.querySelector("#weather-form")
+        let cityInput = document.querySelector("#city")
+        let weatherData = document.querySelector("#weather-data")
+        let errorMsg = document.querySelector("#error-msg")
+        let searchedHistory = document.querySelector("#searched-history")
+        let clearBtn = document.querySelector("#clear-btn")
+
+
+        // ────────────────────────────────────────────
+        //  FETCH WEATHER  (async / await)
+        // ────────────────────────────────────────────
+        async function fetchWeather(city) {
+
+            // hide any old error, show loading text
+            errorMsg.style.display = "none"
+            weatherData.innerHTML = "<p>Loading...</p>"
+
+            // try to fetch — if anything goes wrong, jump to catch
+            try {
+
+                // await pauses here until the response arrives
+                // NOTE: the URL must be inside backticks (template literal)
+                let response = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`)
+
+                // turn the response into a usable JS object
+                let data = await response.json()
+
+                // fetch() does NOT throw on a 404, so we check manually
+                // data.cod is 200 for success, "404" (string) for not found
+                if (data.cod !== 200) {
+                    throw new Error(data.message)
+                }
+
+                // show the weather — innerHTML NOT interHTML
+                weatherData.innerHTML = `
+                    <h3>${data.name}, ${data.sys.country}</h3>
+                    <p>Temperature : ${data.main.temp} °C</p>
+                    <p>Feels like  : ${data.main.feels_like} °C</p>
+                    <p>Humidity    : ${data.main.humidity} %</p>
+                    <p>Wind speed  : ${data.wind.speed} m/s</p>
+                    <p>Condition   : ${data.weather[0].description}</p>
+                `
+
+                // save this city to history
+                saveHistory(data.name)
+
+            } catch (error) {
+
+                // something went wrong — show the message
+                weatherData.innerHTML = ""
+                errorMsg.textContent = "Error: " + error.message
+                errorMsg.style.display = "block"
+
+            }
+
+        }
+
+
+        // ────────────────────────────────────────────
+        //  LOCAL STORAGE  (search history)
+        // ────────────────────────────────────────────
+
+        // read history from localStorage
+        function getHistory() {
+            let saved = localStorage.getItem("weatherHistory")
+            // localStorage stores strings, JSON.parse turns it back into an array
+            return saved ? JSON.parse(saved) : []
+        }
+
+        // save a new city and re-draw the buttons
+        function saveHistory(city) {
+            let history = getHistory()
+
+            // skip if already in the list
+            if (history.includes(city)) return
+
+            history.unshift(city)            // add to front
+            history = history.slice(0, 5)    // keep only 5
+
+            localStorage.setItem("weatherHistory", JSON.stringify(history))
+            showHistory()
+        }
+
+        // draw history buttons on the page
+        function showHistory() {
+            let history = getHistory()
+            searchedHistory.innerHTML = ""   // clear old buttons
+
+            history.forEach(function (city) {
+                let btn = document.createElement("button")
+                btn.textContent = city
+                btn.className = "history-btn"
+
+                // clicking re-searches that city
+                btn.addEventListener("click", function () {
+                    cityInput.value = city
+                    fetchWeather(city)
+                })
+
+                searchedHistory.appendChild(btn)
+            })
+        }
+
+        // clear button wipes localStorage and the buttons
+        clearBtn.addEventListener("click", function () {
+            localStorage.removeItem("weatherHistory")
+            showHistory()
+        })
+
+
+        // ────────────────────────────────────────────
+        //  FORM SUBMIT
+        // ────────────────────────────────────────────
+        form.addEventListener("submit", function (event) {
+            event.preventDefault()   // stop page from reloading
+
+            let city = cityInput.value.trim()
+
+            if (city === "") {
+                errorMsg.textContent = "Please enter a city name."
+                errorMsg.style.display = "block"
+                return
+            }
+
+            fetchWeather(city)
+        })
+
+
+        // ── on page load, show any saved history ──
+        showHistory()
+
+    </script>
+
+</body>
+
+</html>
